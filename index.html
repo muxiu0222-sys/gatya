@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#070914">
+<title>RARITY GATE — Cinematic Gacha</title>
+<style>
+:root{color-scheme:dark;--ink:#f6f7ff;--muted:#aab3d0}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% -20%,#303967 0,#11172e 40%,#070914 78%);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+main{width:min(1120px,calc(100% - 28px));margin:auto;padding:26px 0 40px}
+header{text-align:center;margin:0 0 18px}
+.brand{font-size:clamp(27px,5vw,48px);font-weight:1000;letter-spacing:.15em;text-shadow:0 0 28px #8aa4ff88}
+.sub{color:var(--muted);letter-spacing:.18em;font-size:11px;margin-top:4px}
+.frame{position:relative;overflow:hidden;border:1px solid #6976a7;border-radius:20px;background:#03040c;box-shadow:0 25px 85px #000b,0 0 42px #829bff24}
+canvas{display:block;width:100%;height:auto;aspect-ratio:16/9}
+.vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 42%,#02030a99 100%)}
+.hud{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:18px;pointer-events:none}
+#phase{font-size:clamp(10px,1.6vw,15px);letter-spacing:.28em;color:#e4eaff;background:#05071388;border:1px solid #ffffff35;padding:7px 14px;border-radius:99px;backdrop-filter:blur(8px)}
+#big{font-weight:1000;font-size:clamp(25px,6.4vw,68px);line-height:1.1;margin-top:12px;max-width:94%;overflow-wrap:anywhere;text-shadow:0 3px 20px #000,0 0 30px currentColor}
+#caption{font-size:clamp(11px,1.8vw,16px);color:#f1f3ff;margin-top:12px;text-shadow:0 2px 10px #000}
+.actions{display:flex;gap:12px;justify-content:center;margin:17px 0;flex-wrap:wrap}
+button{font:800 16px system-ui;border:1px solid #9daeff;border-radius:13px;padding:13px 25px;color:#fff;background:linear-gradient(115deg,#526de9,#9748cf);box-shadow:0 8px 28px #0008,0 0 18px #8d8aff33;cursor:pointer;transition:.15s}
+button:hover{filter:brightness(1.2);transform:translateY(-2px)}
+button:disabled{opacity:.42;cursor:not-allowed;transform:none}
+#skip{background:linear-gradient(115deg,#252d43,#12182b);border-color:#697795}
+.panels{display:grid;grid-template-columns:1fr 1.3fr;gap:12px}
+.panel{background:#11172add;border:1px solid #303b5d;border-radius:15px;padding:14px}
+.panel h2{font-size:14px;letter-spacing:.08em;margin:0 0 10px;color:#dce4ff}
+#history{display:flex;gap:7px;flex-wrap:wrap;min-height:30px}
+.tag{font-size:12px;border:1px solid #ffffff38;border-radius:99px;padding:5px 9px;background:#ffffff0b}
+#tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.tier{font-size:11px;border-left:3px solid var(--c);padding:6px 8px;background:#ffffff08;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foot{color:#8994b5;font-size:11px;line-height:1.7;margin:11px 3px 0}
+@media(max-width:650px){main{width:calc(100% - 16px);padding-top:17px}.panels{grid-template-columns:1fr}#tiers{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:12px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand">RARITY GATE</div><div class="sub">THIRTEEN WORLDS. ONE DESTINY.</div></header>
+<div class="frame">
+<canvas id="screen" width="1280" height="720"></canvas><div class="vignette"></div>
+<div class="hud"><div id="phase">THE GATE IS WAITING</div><div id="big">運命を引き当てろ</div><div id="caption">ガチャを引くと、13種類の専用演出が始まる。</div></div>
+</div>
+<div class="actions"><button id="pull">✦ ガチャを引く</button><button id="skip" disabled>演出をスキップ</button></div>
+<div class="panels">
+<section class="panel"><h2>RECENT RESULTS / 最近の結果</h2><div id="history"><span class="foot">まだ結果はありません。</span></div></section>
+<section class="panel"><h2>13 RARITIES / レアリティ</h2><div id="tiers"></div></section>
+</div>
+<p class="foot">演出中にスキップしても、最初に決まった当選結果は変わりません。確率はデモ用の仮設定です。</p>
+</main>
+<script>
+(()=>{
+const tiers=[
+{name:"コモン",color:"#b8becb",weight:420,desc:"霧の彼方で、小さな光が目を覚ます"},
+{name:"アンコモン",color:"#55ed91",weight:250,desc:"大地を割って、生命の樹が成長する"},
+{name:"レア",color:"#55aaff",weight:150,desc:"嵐の空を青い雷鳴が貫く"},
+{name:"エピック",color:"#c27aff",weight:90,desc:"古代の巨大魔法陣が空間を覆う"},
+{name:"レジェンド",color:"#ffae45",weight:48,desc:"地平線から太陽が昇り、世界を照らす"},
+{name:"シークレット",color:"#f4f5fa",weight:22,desc:"白と黒だけの世界で、時が凍りつく"},
+{name:"ミシック",color:"#ffdb69",weight:12,desc:"雲上の黄金神殿が姿を現す"},
+{name:"エキゾチック",color:"#56efd0",weight:5,desc:"緑と青のオーロラが天を舞う"},
+{name:"エターナル",color:"#ff405c",weight:2,desc:"赤黒い次元の裂け目が開く"},
+{name:"ディバイン",color:"#ffffff",weight:1,desc:"天上から神聖な光の柱が降り注ぐ"},
+{name:"ゴート",color:"#ffe64d",weight:.7,desc:"黄金の王冠が星々の上に君臨する"},
+{name:"インフィニティ",color:"#a69bff",weight:.25,desc:"銀河、惑星、ブラックホールが誕生する"},
+{name:"スーパーディバインエキゾチックインフィニティ",color:"#c9f8ff",weight:.05,desc:"宇宙が崩壊し、神聖な新宇宙へ生まれ変わる"}
+];
+const cv=document.querySelector("#screen"),c=cv.getContext("2d"),W=1280,H=720,cx=640,cy=360;
+const phase=document.querySelector("#phase"),big=document.querySelector("#big"),caption=document.querySelector("#caption");
+const pull=document.querySelector("#pull"),skip=document.querySelector("#skip"),history=document.querySelector("#history");
+const tiersBox=document.querySelector("#tiers");
+tiers.forEach((t,i)=>{let d=document.createElement("div");d.className="tier";d.style.setProperty("--c",t.color);d.textContent=(i+1)+". "+t.name;d.title=t.name;tiersBox.append(d)});
+let active=false,chosen=null,start=0,duration=0,raf=0,particles=[],stars=[],bolts=[],lastBurst=0;
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+for(let i=0;i<260;i++)stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*2+.4,a:Math.random()*6.28});
+const rand=(a,b)=>a+Math.random()*(b-a),mix=(a,b,p)=>a+(b-a)*p,clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+function pick(){let total=tiers.reduce((s,t)=>s+t.weight,0),r=Math.random()*total;for(const t of tiers){r-=t.weight;if(r<=0)return t}return tiers[0]}
+function gradient(color){let g=c.createRadialGradient(cx,cy,5,cx,cy,620);g.addColorStop(0,color+"55");g.addColorStop(1,"#03040b");c.fillStyle=g;c.fillRect(0,0,W,H)}
+function glow(x,y,r,col,a=1){let g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,"transparent");c.globalAlpha=a;c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);c.globalAlpha=1}
+function stroke(points,col,w=3){c.beginPath();points.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.strokeStyle=col;c.lineWidth=w;c.lineJoin="round";c.stroke()}
+function ring(x,y,r,col,w=3,a=0,dash=[]){c.save();c.translate(x,y);c.rotate(a);c.setLineDash(dash);c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.strokeStyle=col;c.lineWidth=w;c.stroke();c.restore()}
+function burst(x,y,col,n=35,power=5){for(let i=0;i<n;i++){let a=rand(0,Math.PI*2),v=rand(.5,power);particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:rand(.55,1.2),size:rand(1,4),col})}if(particles.length>650)particles.splice(0,particles.length-650)}
+function base(t,col){let g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,"#111a34");g.addColorStop(.55,"#080c1d");g.addColorStop(1,"#02030a");c.fillStyle=g;c.fillRect(0,0,W,H);for(const s of stars){c.globalAlpha=.18+.5*(.5+.5*Math.sin(t*.0015+s.a));c.fillStyle="#e8efff";c.fillRect(s.x,s.y,s.r,s.r)}c.globalAlpha=1;glow(cx,cy,430,col,.09)}
+function tree(x,y,scale,depth,t,p){if(depth===0)return;let len=scale*(.68+.08*Math.sin(t*.002+depth));let endY=y-len*p;stroke([[x,y],[x,y-len*p]],"#8b633f",Math.max(2,depth*1.5));if(depth<5){for(let side of [-1,1]){let nx=x+side*len*.65*p,ny=y-len*.7*p;stroke([[x,y-len*.55*p],[nx,ny]],"#a8eaa6",2+depth*.5);c.fillStyle=depth%2?"#5be58a":"#a1ffae";c.beginPath();c.ellipse(nx,ny,14+depth*2,7+depth,side*.5,0,Math.PI*2);c.fill();tree(nx,ny,scale*.66,depth-1,t,p)}}}
+function lightning(x,y,seed,col){let pts=[[x,y]],px=x,py=y;for(let i=0;i<9;i++){px+=rand(-55,55);py+=65;pts.push([px,py])}stroke(pts,col,rand(3,7));stroke(pts,"#fff",1.5)}
+function draw(t,p){
+ const id=tiers.indexOf(chosen),col=chosen.color,rot=t*.00035;
+ base(t,col);
+ switch(id){
+ case 0:{ // fog and tiny awakened light
+   for(let j=0;j<7;j++){let y=430+j*42+Math.sin(t*.0006+j)*25;glow(150+j*160,y,190,"#aeb8d2",.13)}
+   for(let i=0;i<18;i++){let x=(i*91+t*.018)%1400-60,y=220+Math.sin(t*.001+i*2)*120;glow(x,y,26,"#e7f1ff",.25);c.fillStyle="#fff";c.globalAlpha=.4+.6*Math.sin(t*.002+i);c.beginPath();c.arc(x,y,2.5,0,7);c.fill()}c.globalAlpha=1;glow(cx,cy,90,"#fff",.7*p);break}
+ case 1:{ // growing tree
+   glow(cx,570,280,"#19a95a",.3);c.fillStyle="#332b2b";c.fillRect(0,570,W,150);tree(cx,590,185,6,t,p);for(let i=0;i<28;i++){let x=(i*57+t*.015)%W,y=(i*97+t*.04)%520;c.fillStyle="#a4ffb5";c.globalAlpha=.6;c.beginPath();c.arc(x,y,3,0,7);c.fill()}c.globalAlpha=1;break}
+ case 2:{ // storm and branching lightning
+   c.fillStyle="#101b39";c.fillRect(0,0,W,H);for(let i=0;i<8;i++){let x=i*190+Math.sin(t*.001+i)*45;glow(x,170,150,"#243f7c",.3);c.fillStyle="#192848";c.beginPath();c.ellipse(x,170,130,48,0,0,7);c.fill()}
+   if(t-lastBurst>180){bolts=[];for(let i=0;i<4;i++){let x=rand(100,1180);bolts.push(x)}lastBurst=t}bolts.forEach(x=>lightning(x,90,0,"#5ebaff"));glow(cx,cy,250,"#187aff",.24);break}
+ case 3:{ // enormous rotating arcane seal
+   glow(cx,cy,400,"#8c36ff",.28);for(let k=0;k<5;k++)ring(cx,cy,95+k*58,k%2?"#d7a1ff":"#8c4bff",k===0?7:3,rot*(k%2?1:-1),k===2?[12,8]:[]);for(let i=0;i<24;i++){let a=i*Math.PI/12+rot;let x=cx+Math.cos(a)*330,y=cy+Math.sin(a)*330;stroke([[cx+Math.cos(a)*245,cy+Math.sin(a)*245],[x,y]],"#d3a1ff",2);glow(x,y,18,"#dcb4ff",.8)}c.save();c.translate(cx,cy);c.rotate(-rot);c.strokeStyle="#e5c6ff";c.lineWidth=3;c.strokeRect(-70,-70,140,140);c.restore();break}
+ case 4:{ // sunrise and sunburst
+   let sy=mix(610,215,p);glow(cx,sy,300,"#ff8c2f",.8);c.fillStyle="#ffbd57";c.beginPath();c.arc(cx,sy,105+30*p,0,7);c.fill();c.fillStyle="#ffdf9a";c.beginPath();c.arc(cx,sy,65,0,7);c.fill();for(let i=0;i<32;i++){let a=i*Math.PI/16;stroke([[cx+Math.cos(a)*145,sy+Math.sin(a)*145],[cx+Math.cos(a)*540,sy+Math.sin(a)*540]],"#ffad46",i%2?3:6)}c.fillStyle="#20172a";c.beginPath();c.moveTo(0,570);c.lineTo(260,480);c.lineTo(470,560);c.lineTo(760,465);c.lineTo(1030,550);c.lineTo(1280,470);c.lineTo(1280,720);c.lineTo(0,720);c.fill();break}
+ case 5:{ // frozen monochrome time
+   c.fillStyle="#dfe3ec";c.globalAlpha=.17;c.fillRect(0,0,640,H);c.fillStyle="#000";c.globalAlpha=.55;c.fillRect(640,0,640,H);c.globalAlpha=1;ring(cx,cy,220,"#fff",4,0);ring(cx,cy,190,"#888",2,0,[4,9]);for(let i=0;i<12;i++){let a=i*Math.PI/6;let x=cx+Math.cos(a)*170,y=cy+Math.sin(a)*170;stroke([[cx+Math.cos(a)*145,cy+Math.sin(a)*145],[x,y]],"#fff",5)}stroke([[cx,cy],[cx-80,cy-95]],"#fff",8);stroke([[cx,cy],[cx+130,cy]],"#aaa",5);glow(cx,cy,90,"#fff",.18);break}
+ case 6:{ // celestial golden temple
+   glow(cx,260,390,"#d89d36",.3);for(let i=0;i<7;i++){let x=190+i*150,h=220+(i%3)*55;c.fillStyle="#a87528";c.fillRect(x,390-h,62,h);c.fillStyle="#ffe49b";c.fillRect(x+8,390-h,9,h);c.fillRect(x+45,390-h,7,h)}c.fillStyle="#d4a24a";c.beginPath();c.moveTo(250,390);c.lineTo(400,220);c.lineTo(880,220);c.lineTo(1030,390);c.closePath();c.fill();c.fillStyle="#fff0b5";c.beginPath();c.moveTo(470,220);c.lineTo(640,65);c.lineTo(810,220);c.fill();for(let i=0;i<5;i++){let y=430+i*55;c.fillStyle="#9d712f";c.fillRect(250-i*35,y,780+i*70,18)}break}
+ case 7:{ // flowing aurora curtains
+   for(let j=0;j<8;j++){c.beginPath();for(let y=0;y<=H;y+=8){let x=j*190-90+Math.sin(y*.008+t*.001+j)*105+Math.sin(y*.018-t*.0007)*30;c.lineTo(x,y)}c.strokeStyle=j%2?"#20dba6":"#278fff";c.globalAlpha=.42;c.lineWidth=45;c.stroke();c.globalAlpha=1}for(let i=0;i<35;i++){let x=(i*53+t*.025)%W,y=(i*79)%H;glow(x,y,18,i%2?"#45ffcf":"#62aaff",.35)}break}
+ case 8:{ // dimensional red-black rift
+   c.fillStyle="#12030d";c.fillRect(0,0,W,H);glow(cx,cy,270,"#d20b3d",.4);let wob=Math.sin(t*.002)*24;stroke([[cx-40+wob,0],[cx+25,100],[cx-35,210],[cx+55,330],[cx-25,450],[cx+60,570],[cx+10,H]],"#ff3156",13);stroke([[cx+25,0],[cx-30,150],[cx+40,260],[cx-15,380],[cx+30,520],[cx-40,H]],"#7b0c32",28);for(let i=0;i<16;i++){let a=i*Math.PI/8+rot;stroke([[cx+Math.cos(a)*110,cy+Math.sin(a)*110],[cx+Math.cos(a)*570,cy+Math.sin(a)*570]],"#b41442",3)}break}
+ case 9:{ // divine descending light
+   glow(cx,cy,420,"#fff",.65);c.fillStyle="#fff";c.globalAlpha=.78;c.beginPath();c.moveTo(cx-40,0);c.lineTo(cx+40,0);c.lineTo(cx+220,H);c.lineTo(cx-220,H);c.fill();c.globalAlpha=1;for(let i=0;i<18;i++){let x=cx+(i-9)*26;stroke([[x,0],[cx+(i-9)*55,H]],"#fff",i%3===0?4:1.5)}for(let i=0;i<10;i++){let x=rand(120,1160),y=(t*.07+i*91)%700;stroke([[x,y],[x+rand(-25,25),y-40],[x+rand(-35,35),y-90]],"#fff",2)}break}
+ case 10:{ // giant golden crown
+   glow(cx,cy,440,"#e7a900",.45);ring(cx,cy+35,260,"#ffe98b",3,rot);c.save();c.translate(cx,cy+25);c.scale(1.25,1.25);c.beginPath();c.moveTo(-205,70);c.lineTo(-165,-100);c.lineTo(-65,5);c.lineTo(0,-185);c.lineTo(65,5);c.lineTo(165,-100);c.lineTo(205,70);c.closePath();let g=c.createLinearGradient(0,-180,0,120);g.addColorStop(0,"#fffbd0");g.addColorStop(.45,"#ffdc39");g.addColorStop(1,"#a75b00");c.fillStyle=g;c.fill();c.strokeStyle="#fff2a0";c.lineWidth=8;c.stroke();c.fillStyle="#fff1a1";c.fillRect(-205,70,410,45);c.restore();for(let i=0;i<18;i++){let a=i*Math.PI/9+rot,x=cx+Math.cos(a)*360,y=cy+Math.sin(a)*230;glow(x,y,25,"#ffe873",.7)}break}
+ case 11:{ // galaxy spiral, planets and black hole
+   glow(cx,cy,470,"#5734b9",.28);for(let arm=0;arm<4;arm++){let pts=[];for(let j=0;j<100;j++){let q=j/99,a=q*8+arm*Math.PI/2+rot,r=25+q*390;pts.push([cx+Math.cos(a)*r,cy+Math.sin(a)*r*.57])}stroke(pts,arm%2?"#7d75ff":"#d5a5ff",3)}for(let i=0;i<9;i++){let a=t*.00015+i*2.4,r=130+i*35,x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r*.58;glow(x,y,50,i%2?"#5c9dff":"#db9cff",.7);c.fillStyle=i%2?"#a8caff":"#f1c4ff";c.beginPath();c.arc(x,y,7+i%3*4,0,7);c.fill()}glow(cx,cy,95,"#000",1);ring(cx,cy,112,"#b8a8ff",5,rot);break}
+ case 12:{ // universe collapses, then is reborn
+   if(p<.62){let q=p/.62;glow(cx,cy,480*(1-q)+8,"#8a8cff",.6);for(let i=0;i<100;i++){let a=i*2.399+t*.0002,r=(1-q)*rand(120,620);let x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r*.6;stroke([[x,y],[mix(x,cx,q),mix(y,cy,q)]],i%2?"#b9f7ff":"#fff",1.5)}glow(cx,cy,30+q*120,"#000",1)}
+   else{let q=(p-.62)/.38;glow(cx,cy,540*q+25,"#d9fbff",.8);for(let i=0;i<100;i++){let a=i*2.399,r=q*rand(100,650),x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r*.62;stroke([[cx,cy],[x,y]],i%3?"#baf5ff":"#fff",rand(1,4))}for(let k=0;k<5;k++)ring(cx,cy,80+q*390+k*22,"#e4fcff",2,rot*(k%2?1:-1));glow(cx,cy,130*q,"#fff",.85)}
+   break}
+ }
+ // Glitter, sparks and cinematic finale.
+ for(let i=particles.length-1;i>=0;i--){let a=particles[i];a.x+=a.vx;a.y+=a.vy;a.vx*=.992;a.vy*=.992;a.life-=.012;if(a.life<=0){particles.splice(i,1);continue}c.globalAlpha=clamp(a.life);c.fillStyle=a.col;c.beginPath();c.arc(a.x,a.y,a.size,0,7);c.fill()}c.globalAlpha=1;
+ if(p>.91){let f=(p-.91)/.09;glow(cx,cy,100+f*430,col,.12+f*.28)}
+}
+function frame(now){if(!active)return;let p=clamp((now-start)/duration);if(now-lastBurst>48){burst(rand(150,1130),rand(80,640),chosen.color,5,2.8);lastBurst=now}draw(now,p);if(p>=1){finish(false);return}raf=requestAnimationFrame(frame)}
+function begin(){if(active)return;chosen=pick();active=true;start=performance.now();lastBurst=0;duration=reduced?900:[2200,2700,3000,3400,3700,3900,4200,4500,4800,5200,5600,6200,9800][tiers.indexOf(chosen)];particles=[];phase.textContent="✦ "+chosen.name+" — REVEAL SEQUENCE ✦";big.textContent="";big.style.color=chosen.color;caption.textContent=chosen.desc;pull.disabled=true;skip.disabled=false;cancelAnimationFrame(raf);raf=requestAnimationFrame(frame)}
+function finish(skipped){if(!active)return;active=false;cancelAnimationFrame(raf);draw(performance.now(),1);phase.textContent=skipped?"RESULT — SKIPPED":"✦ RESULT REVEALED ✦";big.textContent=chosen.name;big.style.color=chosen.color;caption.textContent=skipped?"演出をスキップしました。当選結果は変わりません。":chosen.desc;pull.disabled=false;skip.disabled=true;let el=document.createElement("span");el.className="tag";el.style.borderColor=chosen.color;el.style.color=chosen.color;el.textContent=chosen.name;history.prepend(el);while(history.children.length>10)history.lastChild.remove();burst(cx,cy,chosen.color,130,9);draw(performance.now(),1)}
+pull.addEventListener("click",begin);skip.addEventListener("click",()=>finish(true));
+function idle(t){if(active)return;base(t,"#788cff");ring(cx,cy,100,"#8c9cff",2,t*.0002);ring(cx,cy,165,"#5867a8",1.5,-t*.00013,[7,12]);glow(cx,cy,100,"#7389ff",.14);requestAnimationFrame(idle)}
+requestAnimationFrame(idle);
+})();
+</script>
+</body>
+</html>
